@@ -1,0 +1,216 @@
+{% extends 'base.html' %}
+{% block title %}Datasets - CrimeAI Engine{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h2><i class="bi bi-file-earmark-spreadsheet text-primary"></i> Dataset Management</h2>
+        <p class="text-muted">Upload, clean, merge, compare and inspect your crime datasets. Uploaded datasets are stored securely and processed in real time.</p>
+    </div>
+    <div class="col-md-4 text-md-end align-self-center">
+        <!-- Button trigger upload modal -->
+        <button type="button" class="btn btn-primary text-white" data-bs-toggle="modal" data-bs-target="#uploadModal">
+            <i class="bi bi-upload"></i> Upload CSVs
+        </button>
+    </div>
+</div>
+
+{% if not datasets %}
+<div class="card p-5 text-center">
+    <div class="my-4">
+        <i class="bi bi-cloud-upload-fill text-muted" style="font-size: 4rem;"></i>
+    </div>
+    <h4>No Datasets Uploaded Yet</h4>
+    <p class="text-muted mx-auto" style="max-width: 500px;">
+        To activate AI Incident Prediction, statistical analysis, and reports, you must upload at least one crime dataset in CSV format.
+    </p>
+    <button type="button" class="btn btn-primary text-white mx-auto" data-bs-toggle="modal" data-bs-target="#uploadModal" style="width: fit-content;">
+        Upload CSV Dataset
+    </button>
+</div>
+{% else %}
+<div class="card p-4 shadow-sm">
+    <form action="{{ url_for('datasets.compare_datasets') }}" method="POST" id="batchForm">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="mb-0">Your Datasets ({{ datasets|length }})</h5>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm" id="btnCompare" disabled>
+                    <i class="bi bi-arrow-left-right"></i> Compare Selected
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm" id="btnMerge" disabled>
+                    <i class="bi bi-signpost-split"></i> Merge Selected
+                </button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 40px;"><input type="checkbox" id="selectAll"></th>
+                        <th>Dataset ID</th>
+                        <th>Original Name</th>
+                        <th>Uploaded At</th>
+                        <th>Rows</th>
+                        <th>Columns</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ds in datasets %}
+                    <tr>
+                        <td>
+                            <input type="checkbox" name="dataset_ids" value="{{ ds.id }}" class="ds-checkbox">
+                        </td>
+                        <td>#{{ ds.id }}</td>
+                        <td>
+                            <strong>{{ ds.original_name }}</strong>
+                            {% if ds.is_merged %}
+                            <span class="badge bg-secondary badge-custom"><i class="bi bi-diagram-2"></i> Merged</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ ds.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                        <td>{{ "{:,}".format(ds.row_count) }}</td>
+                        <td>{{ ds.column_count }}</td>
+                        <td>
+                            {% if ds.is_cleaned %}
+                            <span class="badge bg-success badge-custom"><i class="bi bi-check-circle"></i> Cleaned</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark badge-custom"><i class="bi bi-exclamation-triangle"></i> Raw</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group" role="group">
+                                <a href="{{ url_for('datasets.preview_dataset', dataset_id=ds.id) }}" class="btn btn-sm btn-outline-secondary" title="Preview Data">
+                                    <i class="bi bi-eye"></i> Preview
+                                </a>
+                                <a href="{{ url_for('datasets.clean_dataset', dataset_id=ds.id) }}" class="btn btn-sm btn-outline-success" title="Clean Dataset">
+                                    <i class="bi bi-stars"></i> Clean
+                                </a>
+                                <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#renameModal{{ ds.id }}" title="Rename">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ ds.id }}" title="Delete">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+
+                            <!-- Rename Modal -->
+                            <div class="modal fade" id="renameModal{{ ds.id }}" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog">
+                                    <div class="modal-content text-start">
+                                        <div class="modal-header">
+                                            <h5 class="modal-title">Rename Dataset</h5>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <form action="{{ url_for('datasets.rename_dataset', dataset_id=ds.id) }}" method="POST">
+                                            <div class="modal-body">
+                                                <div class="mb-3">
+                                                    <label for="new_name" class="form-label">New Filename</label>
+                                                    <input type="text" class="form-control" name="new_name" value="{{ ds.original_name }}" required>
+                                                </div>
+                                            </div>
+                                            <div class="modal-footer">
+                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                <button type="submit" class="btn btn-primary text-white">Rename</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Delete Modal -->
+                            <div class="modal fade" id="deleteModal{{ ds.id }}" tabindex="-1" aria-hidden="true">
+                                <div class="modal-dialog">
+                                    <div class="modal-content text-start">
+                                        <div class="modal-header">
+                                            <h5 class="modal-title text-danger"><i class="bi bi-exclamation-triangle"></i> Delete Dataset</h5>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <div class="modal-body">
+                                            <p>Are you sure you want to delete dataset <strong>{{ ds.original_name }}</strong>?</p>
+                                            <p class="text-danger"><small>This will permanently delete the dataset file and all models/predictions generated from it.</small></p>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                            <form action="{{ url_for('datasets.delete_dataset', dataset_id=ds.id) }}" method="POST" class="d-inline">
+                                                <button type="submit" class="btn btn-danger">Confirm Delete</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<!-- Upload Modal -->
+<div class="modal fade" id="uploadModal" tabindex="-1" aria-labelledby="uploadModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="uploadModalLabel"><i class="bi bi-file-earmark-arrow-up text-primary"></i> Upload Crime Datasets</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url_for('datasets.upload_dataset') }}" method="POST" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <p class="text-muted"><small>You can upload a single CSV file or select multiple CSV files to upload at once.</small></p>
+                    <div class="mb-3">
+                        <label for="files" class="form-label">Select CSV File(s)</label>
+                        <input class="form-control" type="file" id="files" name="files" accept=".csv" multiple required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary text-white">Upload Files</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const checkboxes = document.querySelectorAll('.ds-checkbox');
+        const selectAll = document.getElementById('selectAll');
+        const btnCompare = document.getElementById('btnCompare');
+        const btnMerge = document.getElementById('btnMerge');
+        const batchForm = document.getElementById('batchForm');
+
+        function updateButtons() {
+            const checkedCount = document.querySelectorAll('.ds-checkbox:checked').length;
+            
+            btnCompare.disabled = checkedCount < 2;
+            btnMerge.disabled = checkedCount < 2;
+        }
+
+        checkboxes.forEach(cb => {
+            cb.addEventListener('change', updateButtons);
+        });
+
+        if (selectAll) {
+            selectAll.addEventListener('change', function() {
+                checkboxes.forEach(cb => {
+                    cb.checked = this.checked;
+                });
+                updateButtons();
+            });
+        }
+
+        if (btnMerge) {
+            btnMerge.addEventListener('click', function() {
+                batchForm.action = "{{ url_for('datasets.merge_datasets') }}";
+                batchForm.method = "POST";
+                batchForm.submit();
+            });
+        }
+    });
+</script>
+{% endblock %}

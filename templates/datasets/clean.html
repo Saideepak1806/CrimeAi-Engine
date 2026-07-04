@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% block title %}Clean Dataset - {{ dataset.original_name }}{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('datasets.list_datasets') }}">Datasets</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('datasets.preview_dataset', dataset_id=dataset.id) }}">{{ dataset.original_name }}</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Clean</li>
+            </ol>
+        </nav>
+        <h2>Clean Dataset: {{ dataset.original_name }}</h2>
+        <p class="text-muted">Apply real data-cleaning strategies to remove duplicates and handle missing values before running predictive algorithms.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-7">
+        <div class="card p-4 shadow-sm mb-4">
+            <h5 class="mb-3">Cleaning Configuration</h5>
+            <form action="{{ url_for('datasets.clean_dataset', dataset_id=dataset.id) }}" method="POST">
+                <div class="mb-4">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="remove_duplicates" name="remove_duplicates" checked>
+                        <label class="form-check-label" for="remove_duplicates">
+                            <strong>Remove Duplicate Rows</strong>
+                            <span class="d-block text-muted small">Currently detects {{ summary.duplicate_rows }} duplicate rows.</span>
+                        </label>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                <div class="mb-4">
+                    <label class="form-label font-weight-bold"><strong>Handling Missing Numeric Values</strong></label>
+                    <p class="text-muted small">Specify how missing cells in numerical columns (e.g. Latitude, Longitude, counts) should be resolved.</p>
+                    <select class="form-select mb-3" name="missing_numeric_strategy">
+                        <option value="none">Keep missing values (None)</option>
+                        <option value="mean" selected>Replace with Mean (Average)</option>
+                        <option value="median">Replace with Median</option>
+                        <option value="mode">Replace with Mode</option>
+                        <option value="drop">Drop rows with missing numeric values</option>
+                    </select>
+                </div>
+
+                <hr class="my-4">
+
+                <div class="mb-4">
+                    <label class="form-label font-weight-bold"><strong>Handling Missing Categorical Values</strong></label>
+                    <p class="text-muted small">Specify how missing values in text/categorical columns (e.g. District, Crime Category, Location Description) should be resolved.</p>
+                    <select class="form-select mb-3" name="missing_categorical_strategy" id="catStrategy">
+                        <option value="none">Keep missing values (None)</option>
+                        <option value="mode">Replace with Mode (Most Frequent)</option>
+                        <option value="placeholder" selected>Replace with Custom Placeholder (e.g. 'Unknown')</option>
+                        <option value="drop">Drop rows with missing categorical values</option>
+                    </select>
+                    
+                    <div class="mb-3" id="placeholderInputDiv">
+                        <label for="placeholder_value" class="form-label small text-muted">Custom Placeholder Value</label>
+                        <input type="text" class="form-control form-control-sm" id="placeholder_value" name="placeholder_value" value="Unknown">
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary text-white">Apply Cleaning Actions</button>
+                    <a href="{{ url_for('datasets.preview_dataset', dataset_id=dataset.id) }}" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <div class="col-md-5">
+        <div class="card p-4 bg-light shadow-sm">
+            <h5>Dataset Quality Report</h5>
+            <p class="text-muted small">Overview of rows/columns that will be modified by clean operations.</p>
+            
+            <div class="list-group list-group-flush bg-transparent">
+                <div class="list-group-item bg-transparent d-flex justify-content-between align-items-center px-0">
+                    <span>Total Rows</span>
+                    <span class="font-monospace fw-bold">{{ "{:,}".format(dataset.row_count) }}</span>
+                </div>
+                <div class="list-group-item bg-transparent d-flex justify-content-between align-items-center px-0">
+                    <span>Duplicate Rows</span>
+                    <span class="font-monospace fw-bold {% if summary.duplicate_rows > 0 %}text-danger{% else %}text-success{% endif %}">
+                        {{ "{:,}".format(summary.duplicate_rows) }}
+                    </span>
+                </div>
+                <div class="list-group-item bg-transparent px-0">
+                    <span class="d-block mb-1">Columns with Missing Cells:</span>
+                    <ul class="mb-0 small ps-3">
+                        {% set ns = namespace(has_missing=false) %}
+                        {% for col in summary.columns %}
+                            {% if col.missing > 0 %}
+                                {% set ns.has_missing = true %}
+                                <li><code>{{ col.name }}</code>: {{ "{:,}".format(col.missing) }} missing</li>
+                            {% endif %}
+                        {% endfor %}
+                        {% if not ns.has_missing %}
+                            <li class="text-success"><i class="bi bi-check-circle-fill"></i> No missing cells found in this dataset.</li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const catStrategy = document.getElementById('catStrategy');
+        const placeholderDiv = document.getElementById('placeholderInputDiv');
+        
+        function togglePlaceholderInput() {
+            if (catStrategy.value === 'placeholder') {
+                placeholderDiv.style.display = 'block';
+            } else {
+                placeholderDiv.style.display = 'none';
+            }
+        }
+        
+        catStrategy.addEventListener('change', togglePlaceholderInput);
+        togglePlaceholderInput();
+    });
+</script>
+{% endblock %}

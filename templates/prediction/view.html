@@ -1,0 +1,549 @@
+{% extends 'base.html' %}
+{% block title %}AI Prediction & Probabilistic Analysis - CrimeAI Engine{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h2><i class="bi bi-cpu text-primary"></i> AI Prediction & Probabilistic Models</h2>
+        <p class="text-muted">Train machine learning algorithms on user-uploaded datasets, run active predictions, and compute Bayesian estimations.</p>
+    </div>
+    {% if datasets %}
+    <div class="col-md-4 text-md-end align-self-center">
+        <form action="{{ url_for('prediction.run_prediction') }}" method="GET" class="d-flex gap-2">
+            <select class="form-select" name="dataset_id" onchange="this.form.submit()">
+                {% for ds in datasets %}
+                <option value="{{ ds.id }}" {% if selected_dataset and selected_dataset.id == ds.id %}selected{% endif %}>{{ ds.original_name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+{% if not datasets %}
+<div class="card p-5 text-center shadow-sm">
+    <i class="bi bi-cpu text-muted" style="font-size: 3rem;"></i>
+    <h4 class="mt-3">No Data Available</h4>
+    <p class="text-muted">AI training and predictions are disabled because you have not uploaded any datasets yet.</p>
+    <a href="{{ url_for('datasets.list_datasets') }}" class="btn btn-primary text-white mx-auto" style="width: fit-content;">Upload Dataset</a>
+</div>
+{% else %}
+
+<div class="row mb-4">
+    <!-- Panel 1: Model Trainer -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5><i class="bi bi-gear text-primary"></i> Train Machine Learning Models</h5>
+            <p class="text-muted small">Select a model type and options to fit an AI algorithm on <strong>{{ selected_dataset.original_name }}</strong>.</p>
+            
+            <form action="{{ url_for('prediction.train_model') }}" method="POST">
+                <input type="hidden" name="dataset_id" value="{{ selected_dataset.id }}">
+                
+                <div class="mb-3">
+                    <label for="model_type" class="form-label font-weight-bold">Algorithm</label>
+                    <select class="form-select" id="model_type" name="model_type" required>
+                        <option value="Naive Bayes">Naive Bayes (Gaussian)</option>
+                        <option value="Logistic Regression">Logistic Regression (Linear Classifier)</option>
+                        <option value="Random Forest" selected>Random Forest Classifier (Ensemble)</option>
+                        <option value="K-Means">K-Means Spatial Hotspot Clustering (Unsupervised)</option>
+                    </select>
+                </div>
+                
+                <!-- Classification Options -->
+                <div id="classification_options">
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="use_pca" name="use_pca">
+                        <label class="form-check-label" for="use_pca">Use Dimensionality Reduction (PCA)</label>
+                    </div>
+                    <div class="mb-3" id="pca_components_div" style="display: none;">
+                        <label for="pca_components" class="form-label small">PCA Components</label>
+                        <input type="number" class="form-control form-control-sm" id="pca_components" name="pca_components" value="2" min="1" max="5">
+                    </div>
+                </div>
+                
+                <!-- KMeans Options -->
+                <div id="kmeans_options" style="display: none;">
+                    <div class="mb-3">
+                        <label for="n_clusters" class="form-label">Number of Spatial Hotspot Clusters (k)</label>
+                        <input type="number" class="form-control" id="n_clusters" name="n_clusters" value="5" min="2" max="15">
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn btn-primary text-white w-100">
+                    <i class="bi bi-play-circle"></i> Fit Model
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Panel 2: Trained Models -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5><i class="bi bi-cpu-fill text-success"></i> Trained Models ({{ models|length }})</h5>
+            <p class="text-muted small">Trained models stored locally for <strong>{{ selected_dataset.original_name }}</strong>.</p>
+            
+            {% if not models %}
+            <div class="text-center my-4 text-muted">
+                <i class="bi bi-info-circle" style="font-size: 2rem;"></i>
+                <p class="mt-2 small">No models trained yet on this dataset. Select an algorithm on the left to train.</p>
+            </div>
+            {% else %}
+            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Model Type</th>
+                            <th>Accuracy / Inertia</th>
+                            <th>F1 Score</th>
+                            <th>Trained At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for model in models %}
+                        {% set metrics = model.get_metrics() %}
+                        <tr>
+                            <td>
+                                <strong>{{ model.model_type }}</strong>
+                            </td>
+                            <td>
+                                {% if model.model_type == 'K-Means' %}
+                                <small>Inertia: {{ "{:,.0f}".format(metrics.inertia) }}</small>
+                                {% else %}
+                                {{ "{:.2f}%".format(metrics.accuracy * 100) }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if model.model_type != 'K-Means' %}
+                                {{ "{:.2f}%".format(metrics.f1_score * 100) }}
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td><small>{{ model.trained_at.strftime('%Y-%m-%d %H:%M') }}</small></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Prediction & Results Section -->
+{% if models %}
+<div class="row mb-4">
+    <!-- Run Prediction Form -->
+    <div class="col-md-5 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5><i class="bi bi-magic text-primary"></i> Run Incident Predictor</h5>
+            <p class="text-muted small">Input incident parameters to predict the most likely crime category.</p>
+            
+            <form action="{{ url_for('prediction.make_prediction') }}" method="POST">
+                <input type="hidden" name="dataset_id" value="{{ selected_dataset.id }}">
+                
+                <div class="mb-3">
+                    <label for="model_id" class="form-label font-weight-bold">Select Active Model</label>
+                    <select class="form-select" id="model_id" name="model_id" required>
+                        {% for model in models %}
+                        {% if model.model_type != 'K-Means' %}
+                        <option value="{{ model.id }}" {% if selected_model and selected_model.id == model.id %}selected{% endif %}>{{ model.model_type }} (Acc: {{ "{:.1f}%".format(model.get_metrics().accuracy * 100) }})</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="row">
+                    <div class="col-6 mb-3">
+                        <label for="hour" class="form-label small">Hour of Day</label>
+                        <select class="form-select form-select-sm" id="hour" name="hour">
+                            {% for h in range(24) %}
+                            <option value="{{ h }}" {% if h == 12 %}selected{% endif %}>{{ h }}:00</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 mb-3">
+                        <label for="day_of_week" class="form-label small">Day of Week</label>
+                        <select class="form-select form-select-sm" id="day_of_week" name="day_of_week">
+                            <option value="0">Monday</option>
+                            <option value="1">Tuesday</option>
+                            <option value="2">Wednesday</option>
+                            <option value="3">Thursday</option>
+                            <option value="4">Friday</option>
+                            <option value="5">Saturday</option>
+                            <option value="6">Sunday</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="mb-3">
+                    <label for="month" class="form-label small">Month</label>
+                    <select class="form-select form-select-sm" id="month" name="month">
+                        <option value="1">January</option>
+                        <option value="2">February</option>
+                        <option value="3">March</option>
+                        <option value="4">April</option>
+                        <option value="5">May</option>
+                        <option value="6">June</option>
+                        <option value="7">July</option>
+                        <option value="8">August</option>
+                        <option value="9" selected>September</option>
+                        <option value="10">October</option>
+                        <option value="11">November</option>
+                        <option value="12">December</option>
+                    </select>
+                </div>
+                
+                <div class="row">
+                    <div class="col-6 mb-3">
+                        <label for="latitude" class="form-label small">Latitude</label>
+                        <input type="number" step="any" class="form-control form-control-sm" id="latitude" name="latitude" value="0.0">
+                    </div>
+                    <div class="col-6 mb-3">
+                        <label for="longitude" class="form-label small">Longitude</label>
+                        <input type="number" step="any" class="form-control form-control-sm" id="longitude" name="longitude" value="0.0">
+                    </div>
+                </div>
+                
+                {% set mapping = selected_dataset.get_summary().detected_columns %}
+                {% if mapping.region_col %}
+                <div class="mb-3">
+                    <label for="region" class="form-label small">Region / District</label>
+                    <input type="text" class="form-control form-control-sm" id="region" name="region" placeholder="e.g. District 1" list="region_datalist">
+                    <datalist id="region_datalist">
+                        {% if probabilistic and probabilistic.risk_estimation %}
+                            {% for reg in probabilistic.risk_estimation.keys() %}
+                            <option value="{{ reg }}">
+                            {% endfor %}
+                        {% endif %}
+                    </datalist>
+                </div>
+                {% endif %}
+                
+                <button type="submit" class="btn btn-success text-white w-100">
+                    <i class="bi bi-play-fill"></i> Run Predictor
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Prediction Results Display -->
+    <div class="col-md-7 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5><i class="bi bi-bar-chart-steps text-info"></i> Prediction Results</h5>
+            
+            {% if not prediction_result %}
+            <div class="text-center my-5 text-muted">
+                <i class="bi bi-magic" style="font-size: 3rem;"></i>
+                <p class="mt-3">Configure parameters and click "Run Predictor" on the left to see results.</p>
+            </div>
+            {% else %}
+            <div class="alert alert-success border-0 shadow-sm d-flex align-items-center mb-4">
+                <i class="bi bi-shield-fill-check text-success me-3" style="font-size: 2.5rem;"></i>
+                <div>
+                    <span class="text-muted d-block small">Predicted Incident Class</span>
+                    <h4 class="mb-0 font-weight-bold text-success">{{ prediction_result.predicted_category }}</h4>
+                    <span class="small text-muted">Confidence Score: <strong>{{ "{:.2f}%".format(prediction_result.confidence_score * 100) }}</strong></span>
+                </div>
+            </div>
+            
+            <h6>Probability Distribution Across Categories</h6>
+            <div id="probDistributionChart" style="height: 250px;"></div>
+            
+            <div class="card bg-light p-3 border-0 mt-3">
+                <h6 class="mb-2 small font-weight-bold">Input Context:</h6>
+                <div class="row text-muted small">
+                    {% for k, v in display_inputs.items() %}
+                    <div class="col-4 mb-2"><strong>{{ k }}:</strong> {{ v }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Spatial Clusters (K-Means) Results -->
+{% for model in models %}
+{% if model.model_type == 'K-Means' %}
+{% set kmeans_metrics = model.get_metrics() %}
+<div class="card p-4 shadow-sm mb-4">
+    <h5><i class="bi bi-geo-alt-fill text-danger"></i> Spatial Hotspots (K-Means Clusters)</h5>
+    <p class="text-muted small">Unsupervised hotspot clustering of crime occurrences coordinates (k={{ kmeans_metrics.clusters|length }}). Centers represent densest points.</p>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Cluster ID</th>
+                    <th>Center (Latitude, Longitude)</th>
+                    <th>Incident Count</th>
+                    <th>Percentage Density</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cluster in kmeans_metrics.clusters %}
+                <tr>
+                    <td><strong>Cluster #{{ cluster.cluster_id + 1 }}</strong></td>
+                    <td><code>{{ "{:.5f}".format(cluster.center[0]) }}, {{ "{:.5f}".format(cluster.center[1]) }}</code></td>
+                    <td>{{ "{:,}".format(cluster.count) }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1" style="height: 6px;">
+                                <div class="progress-bar bg-danger" role="progressbar" style="width: {{ cluster.percentage }}%"></div>
+                            </div>
+                            <span class="small text-muted fw-bold">{{ cluster.percentage }}%</span>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+
+<!-- Bayesian & Probabilistic Analysis Section -->
+{% if probabilistic %}
+<div class="card p-4 shadow-sm mb-4">
+    <h5><i class="bi bi-calculator text-primary"></i> Dynamic Bayesian & Probabilistic Analysis</h5>
+    <p class="text-muted small">Probabilities computed dynamically from the dataset using mathematical formulations.</p>
+    
+    <ul class="nav nav-tabs" id="probTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="bayes-tab" data-bs-toggle="tab" data-bs-target="#bayes" type="button" role="tab">Bayesian P(Category | Region)</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="time-tab" data-bs-toggle="tab" data-bs-target="#time" type="button" role="tab">P(Category | Hour)</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="risk-tab" data-bs-toggle="tab" data-bs-target="#risk" type="button" role="tab">Risk Estimation per Region</button>
+        </li>
+    </ul>
+    
+    <div class="tab-content p-3 border border-top-0 rounded-bottom" id="probTabsContent">
+        <!-- Tab 1: Bayesian Region Category -->
+        <div class="tab-pane fade show active" id="bayes" role="tabpanel">
+            <p class="text-muted small mb-3">Calculated via Bayes' Theorem: \( P(C | R) = \frac{P(R | C) \cdot P(C)}{P(R)} \). Select a region to display probabilities.</p>
+            
+            {% if not probabilistic.bayesian_region_category %}
+            <div class="text-muted small">No region/category data available to compute.</div>
+            {% else %}
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="bayes_region_select" class="form-label small">Select Region</label>
+                    <select class="form-select form-select-sm" id="bayes_region_select">
+                        {% for reg in probabilistic.bayesian_region_category.keys() %}
+                        <option value="{{ reg }}">{{ reg }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Crime Category (C)</th>
+                                    <th>Prior P(C)</th>
+                                    <th>Likelihood P(R | C)</th>
+                                    <th>Evidence P(R)</th>
+                                    <th>Posterior P(C | R)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bayes_table_body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        
+        <!-- Tab 2: Time Category -->
+        <div class="tab-pane fade" id="time" role="tabpanel">
+            <p class="text-muted small mb-3">Conditional Probability of crime categories given the hour of day. Select an hour to display probabilities.</p>
+            {% if not probabilistic.conditional_hour_category %}
+            <div class="text-muted small">No date/time column detected to compute hourly probability.</div>
+            {% else %}
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="prob_hour_select" class="form-label small">Select Hour</label>
+                    <select class="form-select form-select-sm" id="prob_hour_select">
+                        {% for hr in probabilistic.conditional_hour_category.keys()|sort %}
+                        <option value="{{ hr }}">{{ hr }}:00</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Crime Category (C)</th>
+                                    <th>Conditional Probability P(C | Hour)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="hour_table_body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        
+        <!-- Tab 3: Risk Estimation -->
+        <div class="tab-pane fade" id="risk" role="tabpanel">
+            <p class="text-muted small mb-3">Incident density risk scaled 1 to 10 based on crime volume in each region.</p>
+            {% if not probabilistic.risk_estimation %}
+            <div class="text-muted small">No region column detected to calculate risk.</div>
+            {% else %}
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>Region / Beat</th>
+                            <th>Total Incidents</th>
+                            <th>Relative Risk Level (1-10 Scale)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for reg, data in probabilistic.risk_estimation.items()|sort(attribute='1.risk_score', reverse=True) %}
+                        <tr>
+                            <td><strong>{{ reg }}</strong></td>
+                            <td>{{ "{:,}".format(data.incident_count) }}</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge {% if data.risk_score > 7 %}bg-danger{% elif data.risk_score > 4 %}bg-warning text-dark{% else %}bg-success{% endif %} badge-custom" style="width: 45px; text-align: center;">
+                                        {{ data.risk_score }}
+                                    </span>
+                                    <div class="progress flex-grow-1" style="height: 6px;">
+                                        <div class="progress-bar {% if data.risk_score > 7 %}bg-danger{% elif data.risk_score > 4 %}bg-warning{% else %}bg-success{% endif %}" role="progressbar" style="width: {{ data.risk_score * 10 }}%"></div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const modelType = document.getElementById('model_type');
+        const classificationOpts = document.getElementById('classification_options');
+        const kmeansOpts = document.getElementById('kmeans_options');
+        
+        if (modelType) {
+            modelType.addEventListener('change', function() {
+                if (this.value === 'K-Means') {
+                    classificationOpts.style.display = 'none';
+                    kmeansOpts.style.display = 'block';
+                } else {
+                    classificationOpts.style.display = 'block';
+                    kmeansOpts.style.display = 'none';
+                }
+            });
+        }
+        
+        const usePca = document.getElementById('use_pca');
+        const pcaComponentsDiv = document.getElementById('pca_components_div');
+        
+        if (usePca) {
+            usePca.addEventListener('change', function() {
+                pcaComponentsDiv.style.display = this.checked ? 'block' : 'none';
+            });
+        }
+        
+        {% if prediction_result %}
+        const probData = {{ prediction_result.probabilities|tojson }};
+        if (probData && Object.keys(probData).length > 0) {
+            const categories = Object.keys(probData);
+            const probs = categories.map(k => probData[k]);
+            
+            const trace = {
+                x: probs,
+                y: categories,
+                type: 'bar',
+                orientation: 'h',
+                marker: { color: '#10b981' }
+            };
+            
+            const layout = {
+                margin: { l: 150, r: 20, t: 10, b: 40 },
+                xaxis: { title: 'Probability', range: [0, 1] },
+                yaxis: { automargin: true }
+            };
+            Plotly.newPlot('probDistributionChart', [trace], layout, {responsive: true, displayModeBar: false});
+        }
+        {% endif %}
+        
+        {% if probabilistic and probabilistic.bayesian_region_category %}
+        const bayesData = {{ probabilistic.bayesian_region_category|tojson }};
+        const bayesRegionSelect = document.getElementById('bayes_region_select');
+        const bayesTableBody = document.getElementById('bayes_table_body');
+        
+        function renderBayesTable() {
+            const region = bayesRegionSelect.value;
+            const regionData = bayesData[region] || {};
+            
+            let html = '';
+            const sortedCats = Object.keys(regionData).sort((a, b) => regionData[b].p_c_given_r - regionData[a].p_c_given_r);
+            
+            sortedCats.forEach(cat => {
+                const row = regionData[cat];
+                html += `<tr>
+                    <td><strong>${cat}</strong></td>
+                    <td>${row.p_c}</td>
+                    <td>${row.p_r_given_c}</td>
+                    <td>${row.p_r}</td>
+                    <td class="text-primary fw-bold">${row.p_c_given_r}</td>
+                </tr>`;
+            });
+            bayesTableBody.innerHTML = html;
+        }
+        
+        if (bayesRegionSelect) {
+            bayesRegionSelect.addEventListener('change', renderBayesTable);
+            renderBayesTable();
+        }
+        {% endif %}
+        
+        {% if probabilistic and probabilistic.conditional_hour_category %}
+        const hourData = {{ probabilistic.conditional_hour_category|tojson }};
+        const probHourSelect = document.getElementById('prob_hour_select');
+        const hourTableBody = document.getElementById('hour_table_body');
+        
+        function renderHourTable() {
+            const hour = probHourSelect.value;
+            const data = hourData[hour] || {};
+            
+            let html = '';
+            const sortedCats = Object.keys(data).sort((a, b) => data[b] - data[a]);
+            
+            sortedCats.forEach(cat => {
+                html += `<tr>
+                    <td><strong>${cat}</strong></td>
+                    <td class="text-success fw-bold">${data[cat]}</td>
+                </tr>`;
+            });
+            hourTableBody.innerHTML = html;
+        }
+        
+        if (probHourSelect) {
+            probHourSelect.addEventListener('change', renderHourTable);
+            renderHourTable();
+        }
+        {% endif %}
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}Compare Datasets - CrimeAI Engine{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('datasets.list_datasets') }}">Datasets</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Compare Datasets</li>
+            </ol>
+        </nav>
+        <h2>Compare Crime Datasets</h2>
+        <p class="text-muted">Analyze and compare schema, rows, and missing values between different uploaded datasets side-by-side.</p>
+    </div>
+</div>
+
+{% if datasets|length < 2 %}
+<div class="card p-5 text-center shadow-sm">
+    <i class="bi bi-arrow-left-right text-muted" style="font-size: 3rem;"></i>
+    <h4 class="mt-3">Insufficient Datasets</h4>
+    <p class="text-muted">You need to upload at least two datasets before you can compare them.</p>
+    <a href="{{ url_for('datasets.list_datasets') }}" class="btn btn-primary text-white mx-auto" style="width: fit-content;">Back to Datasets</a>
+</div>
+{% else %}
+<div class="row">
+    <div class="col-md-4 mb-4">
+        <div class="card p-4 shadow-sm">
+            <h5 class="mb-3">Select Datasets to Compare</h5>
+            <form action="{{ url_for('datasets.compare_datasets') }}" method="POST">
+                <div class="list-group mb-3">
+                    {% for ds in datasets %}
+                    <label class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <input class="form-check-input me-2" type="checkbox" name="dataset_ids" value="{{ ds.id }}"
+                                {% if selected_ids and ds.id in selected_ids %}checked{% endif %}>
+                            <strong>{{ ds.original_name }}</strong>
+                        </div>
+                    </label>
+                    {% endfor %}
+                </div>
+                <button type="submit" class="btn btn-primary text-white w-100">Compare Selected</button>
+            </form>
+        </div>
+    </div>
+    
+    <div class="col-md-8">
+        {% if comparison %}
+        <div class="card p-4 shadow-sm">
+            <h5 class="mb-4">Comparison Results</h5>
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Metric / Feature</th>
+                            {% for comp in comparison %}
+                            <th>{{ comp.name }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Dataset ID</strong></td>
+                            {% for comp in comparison %}
+                            <td>#{{ comp.id }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td><strong>Uploaded At</strong></td>
+                            {% for comp in comparison %}
+                            <td>{{ comp.uploaded_at }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td><strong>Total Rows</strong></td>
+                            {% for comp in comparison %}
+                            <td>{{ "{:,}".format(comp.row_count) }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td><strong>Total Columns</strong></td>
+                            {% for comp in comparison %}
+                            <td>{{ comp.column_count }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td><strong>Duplicate Rows</strong></td>
+                            {% for comp in comparison %}
+                            <td class="{% if comp.duplicate_rows > 0 %}text-danger fw-bold{% else %}text-success{% endif %}">
+                                {{ "{:,}".format(comp.duplicate_rows) }}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td style="vertical-align: top;"><strong>Columns List</strong></td>
+                            {% for comp in comparison %}
+                            <td>
+                                <ul class="list-unstyled mb-0 small" style="max-height: 200px; overflow-y: auto;">
+                                    {% for col in comp.columns %}
+                                    <li><code>{{ col }}</code></li>
+                                    {% endfor %}
+                                </ul>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td style="vertical-align: top;"><strong>Missing Values Summary</strong></td>
+                            {% for comp in comparison %}
+                            <td>
+                                {% if comp.missing_counts %}
+                                <ul class="mb-0 small text-danger ps-3" style="max-height: 150px; overflow-y: auto;">
+                                    {% for col, count in comp.missing_counts.items() %}
+                                    <li><code>{{ col }}</code>: {{ "{:,}".format(count) }}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% else %}
+                                <span class="text-success"><i class="bi bi-check-circle-fill"></i> No missing values</span>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="card p-5 text-center shadow-sm">
+            <i class="bi bi-arrow-left-right text-muted" style="font-size: 3rem;"></i>
+            <h5 class="mt-3">No Selection</h5>
+            <p class="text-muted">Select at least two datasets from the panel on the left and click "Compare Selected" to view comparison results.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

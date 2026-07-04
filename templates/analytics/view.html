@@ -1,0 +1,312 @@
+{% extends 'base.html' %}
+{% block title %}Statistical Analytics - CrimeAI Engine{% endblock %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h2><i class="bi bi-graph-up-arrow text-primary"></i> Conventional Statistical Analysis</h2>
+        <p class="text-muted">Explore distributions, hotspots, trends, and summary statistics computed directly from your uploaded datasets.</p>
+    </div>
+    {% if datasets %}
+    <div class="col-md-4 text-md-end align-self-center">
+        <form action="{{ url_for('analytics.view_analytics') }}" method="GET" class="d-flex gap-2">
+            <select class="form-select" name="dataset_id" onchange="this.form.submit()">
+                {% for ds in datasets %}
+                <option value="{{ ds.id }}" {% if selected_dataset and selected_dataset.id == ds.id %}selected{% endif %}>{{ ds.original_name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+{% if not datasets %}
+<div class="card p-5 text-center shadow-sm">
+    <i class="bi bi-graph-up-arrow text-muted" style="font-size: 3rem;"></i>
+    <h4 class="mt-3">No Data Available</h4>
+    <p class="text-muted">Analytics are disabled because you have not uploaded any datasets yet.</p>
+    <a href="{{ url_for('datasets.list_datasets') }}" class="btn btn-primary text-white mx-auto" style="width: fit-content;">Upload Dataset</a>
+</div>
+{% elif not analytics %}
+<div class="card p-5 text-center shadow-sm">
+    <h4 class="text-danger">Failed to Load Analytics</h4>
+    <p class="text-muted">Could not extract statistics from this dataset. Check if it has columns for crime categories, dates, and regions.</p>
+</div>
+{% else %}
+<!-- Analytics Dashboard Content -->
+<div class="row mb-4">
+    <!-- Stat Cards -->
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card shadow-sm">
+            <div>
+                <span class="text-muted d-block small">Total Incidents</span>
+                <h4 class="mb-0 font-weight-bold">{{ "{:,}".format(analytics.total_incidents) }}</h4>
+            </div>
+            <div class="stat-icon primary"><i class="bi bi-shield-fill-exclamation"></i></div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card shadow-sm">
+            <div>
+                <span class="text-muted d-block small">Top Crime Category</span>
+                <h5 class="mb-0 font-weight-bold text-truncate" style="max-width: 180px;">
+                    {% if analytics.category_distribution %}
+                        {{ analytics.category_distribution.keys()|first }}
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="stat-icon warning"><i class="bi bi-tag-fill"></i></div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card shadow-sm">
+            <div>
+                <span class="text-muted d-block small">Top Region / Hotspot</span>
+                <h5 class="mb-0 font-weight-bold text-truncate" style="max-width: 180px;">
+                    {% if analytics.region_distribution %}
+                        {{ analytics.region_distribution.keys()|first }}
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="stat-icon danger"><i class="bi bi-geo-alt-fill"></i></div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card shadow-sm">
+            <div>
+                <span class="text-muted d-block small">Peak Month</span>
+                <h5 class="mb-0 font-weight-bold text-truncate" style="max-width: 180px;">
+                    {% if analytics.monthly_trend %}
+                        {% set sorted_months = analytics.monthly_trend.items()|sort(attribute='1', reverse=True) %}
+                        {{ sorted_months[0][0] }}
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </h5>
+            </div>
+            <div class="stat-icon success"><i class="bi bi-calendar-check-fill"></i></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Chart 1: Category Distribution -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5>Crime Category Distribution</h5>
+            <p class="text-muted small">Distribution of incidents across different types of crimes.</p>
+            <div id="categoryChart" style="height: 350px;"></div>
+        </div>
+    </div>
+    <!-- Chart 2: Region Distribution -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5>Region-wise Incidence</h5>
+            <p class="text-muted small">Top areas/neighborhoods with highest reported crime incidents.</p>
+            <div id="regionChart" style="height: 350px;"></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Chart 3: Monthly / Yearly Trend -->
+    <div class="col-md-12 mb-4">
+        <div class="card p-4 shadow-sm">
+            <h5>Crime Trend Over Time (Monthly)</h5>
+            <p class="text-muted small">Monthly aggregation of crime frequency showing longitudinal trend lines.</p>
+            <div id="trendChart" style="height: 350px;"></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Chart 4: Day of Week Distribution -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5>Weekly Crime Pattern</h5>
+            <p class="text-muted small">Frequency of crime occurrences by day of the week.</p>
+            <div id="weeklyChart" style="height: 300px;"></div>
+        </div>
+    </div>
+    <!-- Chart 5: Hourly Distribution -->
+    <div class="col-md-6 mb-4">
+        <div class="card p-4 shadow-sm h-100">
+            <h5>Hourly Crime Pattern (Diurnal Cycle)</h5>
+            <p class="text-muted small">Incident frequency distributed across the 24-hour cycle.</p>
+            <div id="hourlyChart" style="height: 300px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Numerical Stats Summary -->
+{% if analytics.statistical_summary %}
+<div class="card p-4 shadow-sm mb-4">
+    <h5>Statistical Summary of Numeric Columns</h5>
+    <p class="text-muted small">Descriptive statistics automatically computed for key numerical metrics.</p>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>Metric</th>
+                    <th>Count</th>
+                    <th>Mean</th>
+                    <th>Std Dev</th>
+                    <th>Min</th>
+                    <th>Max</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for col, desc in analytics.statistical_summary.items() %}
+                <tr>
+                    <td><code>{{ col }}</code></td>
+                    <td>{{ "{:,}".format(desc.count) }}</td>
+                    <td>{{ "{:,.4f}".format(desc.mean) }}</td>
+                    <td>{{ "{:,.4f}".format(desc.std) }}</td>
+                    <td>{{ "{:,.4f}".format(desc.min) }}</td>
+                    <td>{{ "{:,.4f}".format(desc.max) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if analytics %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const colors = ['#4f46e5', '#0f172a', '#10b981', '#ef4444', '#f59e0b', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f43f5e'];
+        const fontSettings = { family: 'Inter, sans-serif', color: '#0f172a' };
+        
+        // 1. Category Chart
+        const catData = {{ analytics.category_distribution|tojson }};
+        if (Object.keys(catData).length > 0) {
+            const categories = Object.keys(catData);
+            const counts = categories.map(k => catData[k].count);
+            
+            const trace = {
+                x: counts.reverse(),
+                y: categories.reverse(),
+                type: 'bar',
+                orientation: 'h',
+                marker: { color: colors[0] }
+            };
+            
+            const layout = {
+                margin: { l: 150, r: 20, t: 10, b: 40 },
+                xaxis: { title: 'Incident Count', font: fontSettings },
+                yaxis: { automargin: true, font: fontSettings }
+            };
+            Plotly.newPlot('categoryChart', [trace], layout, {responsive: true, displayModeBar: false});
+        } else {
+            document.getElementById('categoryChart').innerHTML = "<div class='text-center my-5 text-muted'>No category data detected.</div>";
+        }
+        
+        // 2. Region Chart
+        const regData = {{ analytics.region_distribution|tojson }};
+        if (Object.keys(regData).length > 0) {
+            const regions = Object.keys(regData);
+            const counts = regions.map(k => regData[k].count);
+            
+            const trace = {
+                x: regions,
+                y: counts,
+                type: 'bar',
+                marker: { color: colors[1] }
+            };
+            
+            const layout = {
+                margin: { l: 40, r: 20, t: 10, b: 80 },
+                xaxis: { title: 'Region / Beat', tickangle: -45, automargin: true, font: fontSettings },
+                yaxis: { title: 'Incident Count', font: fontSettings }
+            };
+            Plotly.newPlot('regionChart', [trace], layout, {responsive: true, displayModeBar: false});
+        } else {
+            document.getElementById('regionChart').innerHTML = "<div class='text-center my-5 text-muted'>No region data detected.</div>";
+        }
+        
+        // 3. Trend Chart (Monthly)
+        const trendData = {{ analytics.monthly_trend|tojson }};
+        if (Object.keys(trendData).length > 0) {
+            const months = Object.keys(trendData);
+            const counts = months.map(k => trendData[k]);
+            
+            const trace = {
+                x: months,
+                y: counts,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: colors[2], width: 3 },
+                marker: { size: 6 }
+            };
+            
+            const layout = {
+                margin: { l: 50, r: 20, t: 10, b: 50 },
+                xaxis: { title: 'Month (YYYY-MM)', font: fontSettings },
+                yaxis: { title: 'Incident Count', font: fontSettings }
+            };
+            Plotly.newPlot('trendChart', [trace], layout, {responsive: true, displayModeBar: false});
+        } else {
+            document.getElementById('trendChart').innerHTML = "<div class='text-center my-5 text-muted'>No temporal date column detected to generate trends.</div>";
+        }
+        
+        // 4. Weekly Chart
+        const weeklyData = {{ analytics.day_of_week_distribution|tojson }};
+        if (Object.keys(weeklyData).length > 0) {
+            const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            const sortedDays = days.filter(d => weeklyData[d] !== undefined);
+            const counts = sortedDays.map(d => weeklyData[d]);
+            
+            const trace = {
+                x: sortedDays,
+                y: counts,
+                type: 'bar',
+                marker: { color: colors[4] }
+            };
+            
+            const layout = {
+                margin: { l: 40, r: 20, t: 10, b: 40 },
+                xaxis: { font: fontSettings },
+                yaxis: { title: 'Incident Count', font: fontSettings }
+            };
+            Plotly.newPlot('weeklyChart', [trace], layout, {responsive: true, displayModeBar: false});
+        } else {
+            document.getElementById('weeklyChart').innerHTML = "<div class='text-center my-5 text-muted'>No weekday data detected.</div>";
+        }
+        
+        // 5. Hourly Chart
+        const hourlyData = {{ analytics.hourly_distribution|tojson }};
+        if (Object.keys(hourlyData).length > 0) {
+            const hours = Array.from({length: 24}, (_, i) => i);
+            const counts = hours.map(h => hourlyData[h] || 0);
+            
+            const trace = {
+                x: hours.map(h => `${h}:00`),
+                y: counts,
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: colors[3], shape: 'spline' },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(239, 68, 68, 0.1)'
+            };
+            
+            const layout = {
+                margin: { l: 50, r: 20, t: 10, b: 50 },
+                xaxis: { title: 'Hour of Day', tickangle: -45, font: fontSettings },
+                yaxis: { title: 'Incident Count', font: fontSettings }
+            };
+            Plotly.newPlot('hourlyChart', [trace], layout, {responsive: true, displayModeBar: false});
+        } else {
+            document.getElementById('hourlyChart').innerHTML = "<div class='text-center my-5 text-muted'>No hourly time data detected.</div>";
+        }
+    });
+</script>
+{% endif %}
+{% endblock %}
